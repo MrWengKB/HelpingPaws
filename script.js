@@ -1,0 +1,267 @@
+/* HelpingPaws — 原生 JS + PocketBase */
+(() => {
+  'use strict';
+
+  const pb = new PocketBase(window.location.origin);
+  pb.autoCancellation(false);
+
+  const $ = (sel) => document.querySelector(sel);
+  const CHEERS = ['太棒啦！', '好样的！', '你真是小帮手！', '爪爪为你鼓掌！', '继续加油！'];
+  const state = { kids: [], chores: [], rewards: [], logs: [], today: [], kidId: localStorage.getItem('hp.kid'), tab: 'chores', busy: false };
+
+  const kid = () => state.kids.find((k) => k.id === state.kidId);
+
+  function el(tag, props = {}, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function celebrate(emoji) {
+    const box = $('#burst');
+    for (let i = 0; i < 14; i++) {
+      const s = el('span', { textContent: i % 2 ? '🐾' : emoji });
+      s.style.left = `${Math.random() * 92}%`;
+      s.style.animationDelay = `${Math.random() * 0.35}s`;
+      box.append(s);
+      setTimeout(() => s.remove(), 2000);
+    }
+    const score = $('#score');
+    score.classList.remove('pop');
+    void score.offsetWidth; // 重新触发动画
+    score.classList.add('pop');
+  }
+
+  function ask(text) {
+    const d = $('#confirm');
+    $('#confirm-text').textContent = text;
+    d.returnValue = 'no';
+    d.showModal();
+    return new Promise((resolve) => d.addEventListener('close', () => resolve(d.returnValue === 'yes'), { once: true }));
+  }
+
+  function fail(err) {
+    console.error(err);
+    if (err.status === 401 || err.status === 403) return logout('登录已失效，请重新登录');
+    if (err.status === 429) return toast('点得太快啦，稍等一下再试');
+    if (err.status === 0) return toast('连不上服务器，请检查网络');
+    toast('没有成功，请再试一次');
+  }
+
+  // ---------- 数据 ----------
+  async function loadAll() {
+    const [kids, chores, rewards] = await Promise.all([
+      pb.collection('kids').getFullList({ sort: 'created' }),
+      pb.collection('chores').getFullList({ sort: 'created' }),
+      pb.collection('rewards').getFullList({ sort: 'cost' }),
+    ]);
+    Object.assign(state, { kids, chores, rewards });
+    if (!kid()) state.kidId = kids[0]?.id || null;
+    await loadKidLogs();
+    render();
+  }
+
+  async function loadKidLogs() {
+    const id = state.kidId;
+    if (!id) { state.logs = []; state.today = []; return; }
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    const [recent, today] = await Promise.all([
+      pb.collection('logs').getList(1, 50, { filter: pb.filter('kid_id = {:id}', { id }), sort: '-created' }),
+      pb.collection('logs').getFullList({ filter: pb.filter('kid_id = {:id} && created >= {:t}', { id, t: midnight }) }),
+    ]);
+    if (id !== state.kidId) return; // 期间切换了小朋友
+    state.logs = recent.items;
+    state.today = today;
+  }
+
+  // 改积分和写记录放在一个事务里，要么都成功要么都失败
+  async function changePoints(delta, title, choreId = '') {
+    const batch = pb.createBatch();
+    batch.collection('kids').update(state.kidId, delta > 0 ? { 'points+': delta } : { 'points-': -delta });
+    batch.collection('logs').create({ kid_id: state.kidId, title, points_change: delta, chore_id: choreId });
+    await batch.send();
+  }
+
+  // 防止连点：上一个操作完成前忽略新的点击
+  async function exclusive(fn) {
+    if (state.busy) return;
+    state.busy = true;
+    try { await fn(); } catch (err) { fail(err); } finally { state.busy = false; }
+  }
+
+  const doChore = (chore) => exclusive(async () => {
+    if (!kid()) return;
+    if (!(await ask(`${kid().name} 完成了「${chore.title}」吗？`))) return;
+    await changePoints(chore.points, chore.title, chore.id);
+    await loadAll();
+    celebrate('⭐');
+    toast(`${CHEERS[Math.floor(Math.random() * CHEERS.length)]} +${chore.points} 分`);
+  });
+
+  const redeem = (reward) => exclusive(async () => {
+    if (!kid()) return;
+    if (!(await ask(`${kid().name} 用 ${reward.cost} 分兑换「${reward.title}」吗？`))) return;
+    try {
+      await changePoints(-reward.cost, `兑换：${reward.title}`);
+    } catch (err) {
+      if (err.status !== 400) throw err;
+      await loadAll();
+      return toast('积分不够啦，再攒一攒');
+    }
+    await loadAll();
+    celebrate('🎁');
+    toast(`兑换成功：${reward.title}`);
+  });
+
+  // ---------- 界面 ----------
+  function render() {
+    const current = kid();
+    $('#kids').replaceChildren(...state.kids.map((k) => el('button', {
+      className: `kid${k.id === state.kidId ? ' active' : ''}`,
+      onclick: () => selectKid(k.id),
+    }, el('span', { className: 'face', textContent: k.avatar || '🐶' }), el('span', { textContent: k.name }))));
+
+    $('#score-name').textContent = current ? `${current.name} 有` : '还没有小朋友';
+    $('#score').textContent = current ? current.points : 0;
+
+    const empty = (text) => [el('p', { className: 'empty', textContent: text })];
+    const noKid = '请先在“家长管理”里添加小朋友 🐣';
+
+    $('#tab-chores').replaceChildren(...(!current ? empty(noKid) : !state.chores.length ? empty('还没有家务任务，请家长添加') : state.chores.map((c) => {
+      const done = c.is_daily && state.today.some((l) => l.chore_id === c.id);
+      return el('button', { className: `tile${done ? ' done' : ''}`, disabled: done, onclick: () => doChore(c) },
+        el('span', { textContent: c.title }),
+        el('span', { className: 'pts', textContent: done ? '✅ 完成' : `+${c.points}` }),
+        el('span', { className: 'tag', textContent: c.is_daily ? '每日任务' : '随时可做' }));
+    })));
+
+    $('#tab-rewards').replaceChildren(...(!current ? empty(noKid) : !state.rewards.length ? empty('还没有奖励，请家长添加') : state.rewards.map((r) => {
+      const short = r.cost - current.points;
+      return el('button', { className: 'tile', disabled: short > 0, onclick: () => redeem(r) },
+        el('span', { textContent: r.title }),
+        el('span', { className: 'pts', textContent: `${r.cost} 分` }),
+        el('span', { className: 'tag', textContent: short > 0 ? `还差 ${short} 分` : '可以兑换' }));
+    })));
+
+    $('#tab-logs').replaceChildren(...(!state.logs.length ? empty('还没有记录') : state.logs.map((l) => el('div', { className: 'log' },
+      el('div', {}, el('span', { textContent: l.title }),
+        el('small', { textContent: new Date(l.created.replace(' ', 'T')).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })),
+      el('span', { className: l.points_change > 0 ? 'plus' : 'minus', textContent: `${l.points_change > 0 ? '+' : ''}${l.points_change}` })))));
+
+    renderManage();
+  }
+
+  function renderManage() {
+    const row = (collection, record, label, warning) => el('li', {},
+      el('span', { textContent: label }),
+      el('button', {
+        className: 'btn small danger', textContent: '删除',
+        onclick: () => exclusive(async () => {
+          if (!(await ask(warning))) return;
+          await pb.collection(collection).delete(record.id);
+          await loadAll();
+        }),
+      }));
+
+    $('#m-kids').replaceChildren(...state.kids.map((k) => row('kids', k, `${k.avatar || '🐶'} ${k.name}（${k.points} 分）`, `删除 ${k.name} 和全部记录？无法恢复。`)));
+    $('#m-chores').replaceChildren(...state.chores.map((c) => row('chores', c, `${c.title} +${c.points}${c.is_daily ? '（每日）' : ''}`, `删除任务「${c.title}」？`)));
+    $('#m-rewards').replaceChildren(...state.rewards.map((r) => row('rewards', r, `${r.title} · ${r.cost} 分`, `删除奖励「${r.title}」？`)));
+  }
+
+  function selectKid(id) {
+    state.kidId = id;
+    state.logs = [];
+    state.today = [];
+    localStorage.setItem('hp.kid', id);
+    render();
+    loadKidLogs().then(render).catch(fail);
+  }
+
+  function addForm(id, collection, toRecord) {
+    $(id).addEventListener('submit', (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const data = toRecord(new FormData(form));
+      exclusive(async () => {
+        await pb.collection(collection).create(data);
+        form.reset();
+        await loadAll();
+        toast('已添加');
+      });
+    });
+  }
+
+  // ---------- 登录 ----------
+  function showLogin(message = '') {
+    document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+    $('#app').hidden = true;
+    $('#login').hidden = false;
+    $('#login-error').textContent = message;
+  }
+
+  function showApp() {
+    $('#login').hidden = true;
+    $('#app').hidden = false;
+    loadAll().catch(fail);
+  }
+
+  function logout(message) {
+    pb.authStore.clear();
+    showLogin(typeof message === 'string' ? message : '');
+  }
+
+  $('#login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    $('#login-error').textContent = '';
+    try {
+      await pb.collection('parents').authWithPassword(form.email.value.trim(), form.password.value);
+      form.reset();
+      showApp();
+    } catch (err) {
+      $('#login-error').textContent = err.status === 400 ? '邮箱或密码不对' : err.status === 429 ? '尝试太频繁，请稍后再试' : '连不上服务器，请稍后再试';
+    }
+  });
+
+  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+    state.tab = b.dataset.tab;
+    document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+    ['chores', 'rewards', 'logs'].forEach((t) => { $(`#tab-${t}`).hidden = t !== state.tab; });
+  }));
+
+  $('#manage-btn').addEventListener('click', () => $('#manage').showModal());
+  $('[data-close]').addEventListener('click', () => $('#manage').close());
+  $('#logout').addEventListener('click', logout);
+  document.querySelectorAll('[data-answer]').forEach((b) => b.addEventListener('click', () => $('#confirm').close(b.dataset.answer)));
+
+  addForm('#add-kid', 'kids', (f) => ({ name: f.get('name').trim(), avatar: f.get('avatar').trim(), points: 0 }));
+  addForm('#add-chore', 'chores', (f) => ({ title: f.get('title').trim(), points: Number(f.get('points')), is_daily: f.has('is_daily') }));
+  addForm('#add-reward', 'rewards', (f) => ({ title: f.get('title').trim(), cost: Number(f.get('cost')) }));
+
+  // 回到前台时刷新（其他设备可能改过数据，或者已经过了一天）
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && pb.authStore.isValid) loadAll().catch(fail);
+  });
+
+  async function start() {
+    if (!pb.authStore.isValid || pb.authStore.record?.collectionName !== 'parents') return logout();
+    try {
+      await pb.collection('parents').authRefresh();
+    } catch (err) {
+      if (err.status === 401 || err.status === 403 || err.status === 404) return logout('登录已失效，请重新登录');
+    }
+    showApp();
+  }
+
+  start();
+})();
