@@ -57,6 +57,26 @@
     toast('没有成功，请再试一次');
   }
 
+  // ---------- 图标选择 ----------
+  const FALLBACK = { chores: 'star', rewards: 'gift' };
+
+  function pickIcon(set, current) {
+    const d = $('#picker');
+    $('#picker-grid').replaceChildren(...PawIcons.sets[set].map((key) => el('button', {
+      type: 'button',
+      className: `pick${key === current ? ' active' : ''}`,
+      onclick: () => d.close(key),
+    }, PawIcons.svg(key), el('span', { textContent: PawIcons.name(key) }))));
+    d.returnValue = '';
+    d.showModal();
+    return new Promise((resolve) => d.addEventListener('close', () => resolve(d.returnValue), { once: true }));
+  }
+
+  function setFormIcon(form, key) {
+    form.elements.icon.value = key;
+    form.querySelector('[data-pick]').replaceChildren(PawIcons.svg(key));
+  }
+
   // ---------- 数据 ----------
   async function loadAll() {
     const [kids, chores, rewards] = await Promise.all([
@@ -140,6 +160,7 @@
     $('#tab-chores').replaceChildren(...(!current ? empty(noKid) : !state.chores.length ? empty('还没有家务任务，请家长添加') : state.chores.map((c) => {
       const done = c.is_daily && state.today.some((l) => l.chore_id === c.id);
       return el('button', { className: `tile${done ? ' done' : ''}`, disabled: done, onclick: () => doChore(c) },
+        PawIcons.svg(c.icon, 'star'),
         el('span', { textContent: c.title }),
         el('span', { className: 'pts', textContent: done ? '✅ 完成' : `+${c.points}` }),
         el('span', { className: 'tag', textContent: c.is_daily ? '每日任务' : '随时可做' }));
@@ -148,6 +169,7 @@
     $('#tab-rewards').replaceChildren(...(!current ? empty(noKid) : !state.rewards.length ? empty('还没有奖励，请家长添加') : state.rewards.map((r) => {
       const short = r.cost - current.points;
       return el('button', { className: 'tile', disabled: short > 0, onclick: () => redeem(r) },
+        PawIcons.svg(r.icon, 'gift'),
         el('span', { textContent: r.title }),
         el('span', { className: 'pts', textContent: `${r.cost} 分` }),
         el('span', { className: 'tag', textContent: short > 0 ? `还差 ${short} 分` : '可以兑换' }));
@@ -162,8 +184,21 @@
   }
 
   function renderManage() {
+    const iconButton = (collection, record) => el('button', {
+      className: 'icon-btn', ariaLabel: '更换图标',
+      onclick: async () => {
+        const key = await pickIcon(collection, record.icon || FALLBACK[collection]);
+        if (!key) return;
+        exclusive(async () => {
+          await pb.collection(collection).update(record.id, { icon: key });
+          await loadAll();
+        });
+      },
+    }, PawIcons.svg(record.icon, FALLBACK[collection]));
+
     const row = (collection, record, label, warning) => el('li', {},
-      el('span', { textContent: label }),
+      ...(FALLBACK[collection] ? [iconButton(collection, record)] : []),
+      el('span', { className: 'label', textContent: label }),
       el('button', {
         className: 'btn small danger', textContent: '删除',
         onclick: () => exclusive(async () => {
@@ -195,6 +230,7 @@
       exclusive(async () => {
         await pb.collection(collection).create(data);
         form.reset();
+        if (form.elements.icon) setFormIcon(form, FALLBACK[collection]);
         await loadAll();
         toast('已添加');
       });
@@ -245,8 +281,22 @@
   document.querySelectorAll('[data-answer]').forEach((b) => b.addEventListener('click', () => $('#confirm').close(b.dataset.answer)));
 
   addForm('#add-kid', 'kids', (f) => ({ name: f.get('name').trim(), avatar: f.get('avatar').trim(), points: 0 }));
-  addForm('#add-chore', 'chores', (f) => ({ title: f.get('title').trim(), points: Number(f.get('points')), is_daily: f.has('is_daily') }));
-  addForm('#add-reward', 'rewards', (f) => ({ title: f.get('title').trim(), cost: Number(f.get('cost')) }));
+  addForm('#add-chore', 'chores', (f) => ({ title: f.get('title').trim(), icon: f.get('icon'), points: Number(f.get('points')), is_daily: f.has('is_daily') }));
+  addForm('#add-reward', 'rewards', (f) => ({ title: f.get('title').trim(), icon: f.get('icon'), cost: Number(f.get('cost')) }));
+
+  $('#picker-close').addEventListener('click', () => $('#picker').close(''));
+  document.querySelectorAll('[data-pick]').forEach((button) => {
+    const set = button.dataset.pick;
+    const form = button.closest('form');
+    setFormIcon(form, FALLBACK[set]);
+    button.addEventListener('click', async () => {
+      const key = await pickIcon(set, form.elements.icon.value);
+      if (!key) return;
+      setFormIcon(form, key);
+      // 名称还空着时，顺手填上图标的名字
+      if (!form.elements.title.value) form.elements.title.value = PawIcons.name(key);
+    });
+  });
 
   // 回到前台时刷新（其他设备可能改过数据，或者已经过了一天）
   document.addEventListener('visibilitychange', () => {

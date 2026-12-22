@@ -61,6 +61,16 @@ dialog li { display: flex; align-items: center; justify-content: space-between; 
 .add input.emoji { flex: 0 0 76px; text-align: center; }
 .check { display: flex; align-items: center; gap: 6px; min-height: 48px; }
 .check input { width: 22px; height: 22px; accent-color: var(--main); }
+dialog li .label { flex: 1; }
+dialog li { justify-content: flex-start; padding-left: 6px; }
+dialog li .label:first-child { padding-left: 8px; }
+.ico { width: 56px; height: 56px; }
+.icon-btn { flex: 0 0 52px; width: 52px; height: 52px; padding: 4px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 14px; background: #fff; }
+.icon-btn .ico { width: 40px; height: 40px; }
+#picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 14px; }
+.pick { display: grid; justify-items: center; gap: 4px; padding: 10px 2px; border: 3px solid var(--line); border-radius: 18px; background: #fff; font-size: 13px; }
+.pick.active { border-color: var(--main); background: #ffead6; }
+.pick .ico { width: 48px; height: 48px; }
 #logout { margin-top: 26px; width: 100%; }
 #confirm { width: min(340px, calc(100vw - 24px)); text-align: center; }
 #confirm p { font-size: 19px; font-weight: 700; margin-bottom: 18px; }

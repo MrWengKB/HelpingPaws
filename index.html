@@ -70,6 +70,8 @@
     <h3>家务任务</h3>
     <ul id="m-chores"></ul>
     <form id="add-chore" class="add">
+      <button type="button" class="icon-btn" data-pick="chores" aria-label="选择任务图标"></button>
+      <input type="hidden" name="icon" value="star">
       <input name="title" placeholder="任务名称" maxlength="100" required aria-label="任务名称">
       <input name="points" type="number" min="1" step="1" placeholder="积分" required class="num" aria-label="积分">
       <label class="check"><input name="is_daily" type="checkbox" checked> 每日</label>
@@ -79,12 +81,22 @@
     <h3>奖励项目</h3>
     <ul id="m-rewards"></ul>
     <form id="add-reward" class="add">
+      <button type="button" class="icon-btn" data-pick="rewards" aria-label="选择奖励图标"></button>
+      <input type="hidden" name="icon" value="gift">
       <input name="title" placeholder="奖励名称" maxlength="100" required aria-label="奖励名称">
       <input name="cost" type="number" min="1" step="1" placeholder="积分" required class="num" aria-label="所需积分">
       <button class="btn primary">添加</button>
     </form>
 
     <button id="logout" class="btn danger">退出登录</button>
+  </dialog>
+
+  <dialog id="picker">
+    <div class="dialog-head">
+      <h2>选个图标</h2>
+      <button class="btn small" id="picker-close">取消</button>
+    </div>
+    <div id="picker-grid"></div>
   </dialog>
 
   <dialog id="confirm">
@@ -99,6 +111,7 @@
   <div id="burst" aria-hidden="true"></div>
 
   <script src="js/pocketbase.umd.js"></script>
+  <script src="js/icons.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
