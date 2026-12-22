@@ -48,5 +48,12 @@
     };
   }
 
-  window.PawPresets = { missing };
+  // 添加家务时下拉菜单用的预设，按当前语言返回
+  function chorePresets(lang) {
+    const zh = lang === 'zh';
+    const map = (list, isDaily) => list.map(([icon, points, zhName, zhNote, enName, enNote]) => ({ icon, points, title: zh ? zhName : enName, note: zh ? zhNote : enNote, is_daily: isDaily }));
+    return { daily: map(daily, true), helper: map(helper, false) };
+  }
+
+  window.PawPresets = { missing, chorePresets };
 })();

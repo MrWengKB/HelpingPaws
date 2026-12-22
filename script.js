@@ -193,7 +193,22 @@
     renderManage();
   }
 
+  // 只在语言变化时重建，避免刷新数据时丢掉当前选择
+  let presets = [];
+  function renderPresets() {
+    const select = $('#chore-preset');
+    if (select.dataset.lang === I18n.lang) return;
+    select.dataset.lang = I18n.lang;
+    const { daily, helper } = PawPresets.chorePresets(I18n.lang);
+    presets = [...daily, ...helper];
+    const group = (key, list, offset) => el('optgroup', { label: t(key) },
+      ...list.map((p, i) => el('option', { value: String(offset + i), textContent: `${p.title} +${p.points}` })));
+    select.replaceChildren(el('option', { value: '', textContent: t('preset') }),
+      group('dailyGroup', daily, 0), group('helperGroup', helper, daily.length));
+  }
+
   function renderManage() {
+    renderPresets();
     const iconButton = (collection, record) => el('button', {
       className: 'icon-btn', ariaLabel: t('changeIcon'),
       onclick: async () => {
@@ -244,6 +259,7 @@
   function startEdit(collection, record) {
     const form = $(FORMS[collection]);
     const { elements } = form;
+    if (collection === 'chores') $('#chore-preset').value = '';
     elements.title.value = record.title;
     elements.note.value = record.note || '';
     if (collection === 'chores') {
@@ -346,6 +362,18 @@
   $('#manage-btn').addEventListener('click', () => $('#manage').showModal());
   $('[data-close]').addEventListener('click', () => $('#manage').close());
   $('#import').addEventListener('click', importList);
+  $('#chore-preset').addEventListener('change', (e) => {
+    const preset = presets[e.target.value];
+    if (e.target.value === '' || !preset) return;
+    const form = $('#add-chore');
+    const { elements } = form;
+    setEditing(form, ''); // 选预设表示新增，不覆盖正在修改的项目
+    elements.title.value = preset.title;
+    elements.points.value = preset.points;
+    elements.note.value = preset.note;
+    elements.is_daily.checked = preset.is_daily;
+    setFormIcon(form, preset.icon);
+  });
   // 关闭家长管理时放弃未保存的修改
   $('#manage').addEventListener('close', () => Object.entries(FORMS).forEach(([collection, id]) => resetForm($(id), collection)));
   $('#logout').addEventListener('click', logout);
