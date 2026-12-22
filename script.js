@@ -6,7 +6,7 @@
   pb.autoCancellation(false);
 
   const $ = (sel) => document.querySelector(sel);
-  const CHEERS = ['太棒啦！', '好样的！', '你真是小帮手！', '爪爪为你鼓掌！', '继续加油！'];
+  const { t } = I18n;
   const state = { kids: [], chores: [], rewards: [], logs: [], today: [], kidId: localStorage.getItem('hp.kid'), tab: 'chores', busy: false };
 
   const kid = () => state.kids.find((k) => k.id === state.kidId);
@@ -51,10 +51,10 @@
 
   function fail(err) {
     console.error(err);
-    if (err.status === 401 || err.status === 403) return logout('登录已失效，请重新登录');
-    if (err.status === 429) return toast('点得太快啦，稍等一下再试');
-    if (err.status === 0) return toast('连不上服务器，请检查网络');
-    toast('没有成功，请再试一次');
+    if (err.status === 401 || err.status === 403) return logout('expired');
+    if (err.status === 429) return toast(t('tooFast'));
+    if (err.status === 0) return toast(t('offline'));
+    toast(t('failed'));
   }
 
   // ---------- 图标选择 ----------
@@ -121,26 +121,27 @@
 
   const doChore = (chore) => exclusive(async () => {
     if (!kid()) return;
-    if (!(await ask(`${kid().name} 完成了「${chore.title}」吗？`))) return;
+    if (!(await ask(t('askChore', { name: kid().name, title: chore.title })))) return;
     await changePoints(chore.points, chore.title, chore.id);
     await loadAll();
     celebrate('⭐');
-    toast(`${CHEERS[Math.floor(Math.random() * CHEERS.length)]} +${chore.points} 分`);
+    const cheers = t('cheers');
+    toast(`${cheers[Math.floor(Math.random() * cheers.length)]} ${t('earned', { n: chore.points })}`);
   });
 
   const redeem = (reward) => exclusive(async () => {
     if (!kid()) return;
-    if (!(await ask(`${kid().name} 用 ${reward.cost} 分兑换「${reward.title}」吗？`))) return;
+    if (!(await ask(t('askRedeem', { name: kid().name, n: reward.cost, title: reward.title })))) return;
     try {
-      await changePoints(-reward.cost, `兑换：${reward.title}`);
+      await changePoints(-reward.cost, reward.title);
     } catch (err) {
       if (err.status !== 400) throw err;
       await loadAll();
-      return toast('积分不够啦，再攒一攒');
+      return toast(t('notEnough'));
     }
     await loadAll();
     celebrate('🎁');
-    toast(`兑换成功：${reward.title}`);
+    toast(t('redeemOk', { title: reward.title }));
   });
 
   // ---------- 界面 ----------
@@ -151,33 +152,33 @@
       onclick: () => selectKid(k.id),
     }, el('span', { className: 'face', textContent: k.avatar || '🐶' }), el('span', { textContent: k.name }))));
 
-    $('#score-name').textContent = current ? `${current.name} 有` : '还没有小朋友';
+    $('#score-name').textContent = current ? t('hasScore', { name: current.name }) : t('noKidYet');
     $('#score').textContent = current ? current.points : 0;
 
     const empty = (text) => [el('p', { className: 'empty', textContent: text })];
-    const noKid = '请先在“家长管理”里添加小朋友 🐣';
+    const noKid = t('addKidFirst');
 
-    $('#tab-chores').replaceChildren(...(!current ? empty(noKid) : !state.chores.length ? empty('还没有家务任务，请家长添加') : state.chores.map((c) => {
+    $('#tab-chores').replaceChildren(...(!current ? empty(noKid) : !state.chores.length ? empty(t('noChores')) : state.chores.map((c) => {
       const done = c.is_daily && state.today.some((l) => l.chore_id === c.id);
       return el('button', { className: `tile${done ? ' done' : ''}`, disabled: done, onclick: () => doChore(c) },
         PawIcons.svg(c.icon, 'star'),
         el('span', { textContent: c.title }),
-        el('span', { className: 'pts', textContent: done ? '✅ 完成' : `+${c.points}` }),
-        el('span', { className: 'tag', textContent: c.is_daily ? '每日任务' : '随时可做' }));
+        el('span', { className: 'pts', textContent: done ? t('doneMark') : `+${c.points}` }),
+        el('span', { className: 'tag', textContent: t(c.is_daily ? 'dailyTask' : 'anytime') }));
     })));
 
-    $('#tab-rewards').replaceChildren(...(!current ? empty(noKid) : !state.rewards.length ? empty('还没有奖励，请家长添加') : state.rewards.map((r) => {
+    $('#tab-rewards').replaceChildren(...(!current ? empty(noKid) : !state.rewards.length ? empty(t('noRewards')) : state.rewards.map((r) => {
       const short = r.cost - current.points;
       return el('button', { className: 'tile', disabled: short > 0, onclick: () => redeem(r) },
         PawIcons.svg(r.icon, 'gift'),
         el('span', { textContent: r.title }),
-        el('span', { className: 'pts', textContent: `${r.cost} 分` }),
-        el('span', { className: 'tag', textContent: short > 0 ? `还差 ${short} 分` : '可以兑换' }));
+        el('span', { className: 'pts', textContent: t('pts', { n: r.cost }) }),
+        el('span', { className: 'tag', textContent: short > 0 ? t('short', { n: short }) : t('canRedeem') }));
     })));
 
-    $('#tab-logs').replaceChildren(...(!state.logs.length ? empty('还没有记录') : state.logs.map((l) => el('div', { className: 'log' },
-      el('div', {}, el('span', { textContent: l.title }),
-        el('small', { textContent: new Date(l.created.replace(' ', 'T')).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })),
+    $('#tab-logs').replaceChildren(...(!state.logs.length ? empty(t('noLogs')) : state.logs.map((l) => el('div', { className: 'log' },
+      el('div', {}, el('span', { textContent: l.points_change < 0 ? t('redeemed', { title: l.title }) : l.title }),
+        el('small', { textContent: new Date(l.created.replace(' ', 'T')).toLocaleString(I18n.lang === 'zh' ? 'zh-CN' : 'en', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })),
       el('span', { className: l.points_change > 0 ? 'plus' : 'minus', textContent: `${l.points_change > 0 ? '+' : ''}${l.points_change}` })))));
 
     renderManage();
@@ -185,7 +186,7 @@
 
   function renderManage() {
     const iconButton = (collection, record) => el('button', {
-      className: 'icon-btn', ariaLabel: '更换图标',
+      className: 'icon-btn', ariaLabel: t('changeIcon'),
       onclick: async () => {
         const key = await pickIcon(collection, record.icon || FALLBACK[collection]);
         if (!key) return;
@@ -200,7 +201,7 @@
       ...(FALLBACK[collection] ? [iconButton(collection, record)] : []),
       el('span', { className: 'label', textContent: label }),
       el('button', {
-        className: 'btn small danger', textContent: '删除',
+        className: 'btn small danger', textContent: t('delete'),
         onclick: () => exclusive(async () => {
           if (!(await ask(warning))) return;
           await pb.collection(collection).delete(record.id);
@@ -208,9 +209,9 @@
         }),
       }));
 
-    $('#m-kids').replaceChildren(...state.kids.map((k) => row('kids', k, `${k.avatar || '🐶'} ${k.name}（${k.points} 分）`, `删除 ${k.name} 和全部记录？无法恢复。`)));
-    $('#m-chores').replaceChildren(...state.chores.map((c) => row('chores', c, `${c.title} +${c.points}${c.is_daily ? '（每日）' : ''}`, `删除任务「${c.title}」？`)));
-    $('#m-rewards').replaceChildren(...state.rewards.map((r) => row('rewards', r, `${r.title} · ${r.cost} 分`, `删除奖励「${r.title}」？`)));
+    $('#m-kids').replaceChildren(...state.kids.map((k) => row('kids', k, t('kidRow', { avatar: k.avatar || '🐶', name: k.name, n: k.points }), t('askDeleteKid', { name: k.name }))));
+    $('#m-chores').replaceChildren(...state.chores.map((c) => row('chores', c, `${c.title} +${c.points}${c.is_daily ? t('dailySuffix') : ''}`, t('askDeleteChore', { title: c.title }))));
+    $('#m-rewards').replaceChildren(...state.rewards.map((r) => row('rewards', r, `${r.title} · ${t('pts', { n: r.cost })}`, t('askDeleteReward', { title: r.title }))));
   }
 
   function selectKid(id) {
@@ -232,17 +233,23 @@
         form.reset();
         if (form.elements.icon) setFormIcon(form, FALLBACK[collection]);
         await loadAll();
-        toast('已添加');
+        toast(t('added'));
       });
     });
   }
 
   // ---------- 登录 ----------
+  let loginError = '';
+  function setLoginError(key) {
+    loginError = key;
+    $('#login-error').textContent = key ? t(key) : '';
+  }
+
   function showLogin(message = '') {
     document.querySelectorAll('dialog[open]').forEach((d) => d.close());
     $('#app').hidden = true;
     $('#login').hidden = false;
-    $('#login-error').textContent = message;
+    setLoginError(message);
   }
 
   function showApp() {
@@ -259,13 +266,13 @@
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target;
-    $('#login-error').textContent = '';
+    setLoginError('');
     try {
       await pb.collection('parents').authWithPassword(form.email.value.trim(), form.password.value);
       form.reset();
       showApp();
     } catch (err) {
-      $('#login-error').textContent = err.status === 400 ? '邮箱或密码不对' : err.status === 429 ? '尝试太频繁，请稍后再试' : '连不上服务器，请稍后再试';
+      setLoginError(err.status === 400 ? 'badLogin' : err.status === 429 ? 'tooManyLogin' : 'serverDown');
     }
   });
 
@@ -308,10 +315,17 @@
     try {
       await pb.collection('parents').authRefresh();
     } catch (err) {
-      if (err.status === 401 || err.status === 403 || err.status === 404) return logout('登录已失效，请重新登录');
+      if (err.status === 401 || err.status === 403 || err.status === 404) return logout('expired');
     }
     showApp();
   }
 
+  document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click', () => {
+    I18n.toggle();
+    setLoginError(loginError);
+    if (!$('#app').hidden) render();
+  }));
+
+  I18n.apply();
   start();
 })();

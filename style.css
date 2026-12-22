@@ -22,6 +22,8 @@ input:not([type=checkbox]) { width: 100%; min-height: 48px; padding: 0 14px; bor
 
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .topbar h1 { font-size: 22px; color: var(--main-dark); }
+.actions { display: flex; gap: 8px; }
+.card .lang-btn { justify-self: end; margin: -12px -12px -20px 0; }
 .kids { display: flex; gap: 10px; overflow-x: auto; padding: 14px 2px 6px; }
 .kid { flex: 0 0 auto; min-width: 84px; padding: 8px 10px; border: 3px solid transparent; border-radius: 22px; background: var(--card); display: grid; justify-items: center; }
 .kid .face { font-size: 40px; line-height: 1.2; }

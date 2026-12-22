@@ -22,12 +22,13 @@
 <body>
   <main id="login" class="login" hidden>
     <form id="login-form" class="card">
+      <button type="button" class="btn small lang-btn"></button>
       <img src="favicon.svg" alt="" class="logo">
       <h1>HelpingPaws</h1>
-      <p>请家长登录</p>
-      <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
-      <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
-      <button class="btn primary">登录</button>
+      <p data-i18n="parentLogin">请家长登录</p>
+      <label><span data-i18n="email">邮箱</span><input name="email" type="email" autocomplete="username" required></label>
+      <label><span data-i18n="password">密码</span><input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary" data-i18n="login">登录</button>
       <p id="login-error" class="error" role="alert"></p>
     </form>
   </main>
@@ -36,16 +37,19 @@
     <header>
       <div class="topbar">
         <h1>🐾 HelpingPaws</h1>
-        <button id="manage-btn" class="btn small">家长管理</button>
+        <div class="actions">
+          <button type="button" class="btn small lang-btn"></button>
+          <button id="manage-btn" class="btn small" data-i18n="manage">家长管理</button>
+        </div>
       </div>
       <div id="kids" class="kids"></div>
-      <div class="score"><span id="score-name"></span><strong id="score">0</strong><span>分</span></div>
+      <div class="score"><span id="score-name"></span><strong id="score">0</strong><span data-i18n="unit">分</span></div>
     </header>
 
     <nav class="tabs">
-      <button data-tab="chores" class="active">🧹 家务打卡</button>
-      <button data-tab="rewards">🎁 奖励兑换</button>
-      <button data-tab="logs">📒 记录明细</button>
+      <button data-tab="chores" class="active" data-i18n="tabChores">🧹 家务打卡</button>
+      <button data-tab="rewards" data-i18n="tabRewards">🎁 奖励兑换</button>
+      <button data-tab="logs" data-i18n="tabLogs">📒 记录明细</button>
     </nav>
 
     <section id="tab-chores" class="grid"></section>
@@ -55,46 +59,46 @@
 
   <dialog id="manage">
     <div class="dialog-head">
-      <h2>家长管理</h2>
-      <button class="btn small" data-close>完成</button>
+      <h2 data-i18n="manage">家长管理</h2>
+      <button class="btn small" data-close data-i18n="done">完成</button>
     </div>
 
-    <h3>小朋友</h3>
+    <h3 data-i18n="kids">小朋友</h3>
     <ul id="m-kids"></ul>
     <form id="add-kid" class="add">
-      <input name="avatar" placeholder="🐰" maxlength="8" class="emoji" aria-label="头像 emoji">
-      <input name="name" placeholder="名字" maxlength="30" required aria-label="名字">
-      <button class="btn primary">添加</button>
+      <input name="avatar" placeholder="🐰" maxlength="8" class="emoji" data-i18n-label="avatar">
+      <input name="name" data-i18n-ph="name" placeholder="名字" maxlength="30" required>
+      <button class="btn primary" data-i18n="add">添加</button>
     </form>
 
-    <h3>家务任务</h3>
+    <h3 data-i18n="chores">家务任务</h3>
     <ul id="m-chores"></ul>
     <form id="add-chore" class="add">
-      <button type="button" class="icon-btn" data-pick="chores" aria-label="选择任务图标"></button>
+      <button type="button" class="icon-btn" data-pick="chores" data-i18n-label="pickChoreIcon"></button>
       <input type="hidden" name="icon" value="star">
-      <input name="title" placeholder="任务名称" maxlength="100" required aria-label="任务名称">
-      <input name="points" type="number" min="1" step="1" placeholder="积分" required class="num" aria-label="积分">
-      <label class="check"><input name="is_daily" type="checkbox" checked> 每日</label>
-      <button class="btn primary">添加</button>
+      <input name="title" data-i18n-ph="choreName" placeholder="任务名称" maxlength="100" required>
+      <input name="points" type="number" min="1" step="1" data-i18n-ph="points" placeholder="积分" required class="num">
+      <label class="check"><input name="is_daily" type="checkbox" checked> <span data-i18n="daily">每日</span></label>
+      <button class="btn primary" data-i18n="add">添加</button>
     </form>
 
-    <h3>奖励项目</h3>
+    <h3 data-i18n="rewards">奖励项目</h3>
     <ul id="m-rewards"></ul>
     <form id="add-reward" class="add">
-      <button type="button" class="icon-btn" data-pick="rewards" aria-label="选择奖励图标"></button>
+      <button type="button" class="icon-btn" data-pick="rewards" data-i18n-label="pickRewardIcon"></button>
       <input type="hidden" name="icon" value="gift">
-      <input name="title" placeholder="奖励名称" maxlength="100" required aria-label="奖励名称">
-      <input name="cost" type="number" min="1" step="1" placeholder="积分" required class="num" aria-label="所需积分">
-      <button class="btn primary">添加</button>
+      <input name="title" data-i18n-ph="rewardName" placeholder="奖励名称" maxlength="100" required>
+      <input name="cost" type="number" min="1" step="1" data-i18n-ph="points" placeholder="积分" required class="num">
+      <button class="btn primary" data-i18n="add">添加</button>
     </form>
 
-    <button id="logout" class="btn danger">退出登录</button>
+    <button id="logout" class="btn danger" data-i18n="logout">退出登录</button>
   </dialog>
 
   <dialog id="picker">
     <div class="dialog-head">
-      <h2>选个图标</h2>
-      <button class="btn small" id="picker-close">取消</button>
+      <h2 data-i18n="pickIcon">选个图标</h2>
+      <button class="btn small" id="picker-close" data-i18n="cancel">取消</button>
     </div>
     <div id="picker-grid"></div>
   </dialog>
@@ -102,8 +106,8 @@
   <dialog id="confirm">
     <p id="confirm-text"></p>
     <div class="row">
-      <button class="btn" data-answer="no">取消</button>
-      <button class="btn primary" data-answer="yes">确定</button>
+      <button class="btn" data-answer="no" data-i18n="cancel">取消</button>
+      <button class="btn primary" data-answer="yes" data-i18n="ok">确定</button>
     </div>
   </dialog>
 
@@ -111,6 +115,7 @@
   <div id="burst" aria-hidden="true"></div>
 
   <script src="js/pocketbase.umd.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/icons.js"></script>
   <script src="script.js"></script>
 </body>
