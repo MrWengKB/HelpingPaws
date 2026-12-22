@@ -78,6 +78,7 @@
       <input type="hidden" name="icon" value="star">
       <input name="title" data-i18n-ph="choreName" placeholder="任务名称" maxlength="100" required>
       <input name="points" type="number" min="1" step="1" data-i18n-ph="points" placeholder="积分" required class="num">
+      <input name="note" data-i18n-ph="note" maxlength="100">
       <label class="check"><input name="is_daily" type="checkbox" checked> <span data-i18n="daily">每日</span></label>
       <button class="btn primary" data-i18n="add">添加</button>
     </form>
@@ -89,8 +90,11 @@
       <input type="hidden" name="icon" value="gift">
       <input name="title" data-i18n-ph="rewardName" placeholder="奖励名称" maxlength="100" required>
       <input name="cost" type="number" min="1" step="1" data-i18n-ph="points" placeholder="积分" required class="num">
+      <input name="note" data-i18n-ph="note" maxlength="100">
       <button class="btn primary" data-i18n="add">添加</button>
     </form>
+
+    <button type="button" id="import" class="btn" data-i18n="importList">导入推荐清单</button>
 
     <button id="logout" class="btn danger" data-i18n="logout">退出登录</button>
   </dialog>
@@ -117,6 +121,7 @@
   <script src="js/pocketbase.umd.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/icons.js"></script>
+  <script src="js/presets.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

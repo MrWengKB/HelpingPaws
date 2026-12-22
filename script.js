@@ -157,21 +157,30 @@
 
     const empty = (text) => [el('p', { className: 'empty', textContent: text })];
     const noKid = t('addKidFirst');
+    const noteOf = (x) => (x.note ? [el('span', { className: 'tag', textContent: x.note })] : []);
 
-    $('#tab-chores').replaceChildren(...(!current ? empty(noKid) : !state.chores.length ? empty(t('noChores')) : state.chores.map((c) => {
+    const choreTile = (c) => {
       const done = c.is_daily && state.today.some((l) => l.chore_id === c.id);
       return el('button', { className: `tile${done ? ' done' : ''}`, disabled: done, onclick: () => doChore(c) },
         PawIcons.svg(c.icon, 'star'),
         el('span', { textContent: c.title }),
+        ...noteOf(c),
         el('span', { className: 'pts', textContent: done ? t('doneMark') : `+${c.points}` }),
         el('span', { className: 'tag', textContent: t(c.is_daily ? 'dailyTask' : 'anytime') }));
-    })));
+    };
+    const group = (key, list) => (list.length ? [el('h2', { className: 'group', textContent: t(key) }), ...list.map(choreTile)] : []);
+
+    $('#tab-chores').replaceChildren(...(!current ? empty(noKid) : !state.chores.length ? empty(t('noChores')) : [
+      ...group('dailyGroup', state.chores.filter((c) => c.is_daily)),
+      ...group('helperGroup', state.chores.filter((c) => !c.is_daily)),
+    ]));
 
     $('#tab-rewards').replaceChildren(...(!current ? empty(noKid) : !state.rewards.length ? empty(t('noRewards')) : state.rewards.map((r) => {
       const short = r.cost - current.points;
       return el('button', { className: 'tile', disabled: short > 0, onclick: () => redeem(r) },
         PawIcons.svg(r.icon, 'gift'),
         el('span', { textContent: r.title }),
+        ...noteOf(r),
         el('span', { className: 'pts', textContent: t('pts', { n: r.cost }) }),
         el('span', { className: 'tag', textContent: short > 0 ? t('short', { n: short }) : t('canRedeem') }));
     })));
@@ -199,7 +208,9 @@
 
     const row = (collection, record, label, warning) => el('li', {},
       ...(FALLBACK[collection] ? [iconButton(collection, record)] : []),
-      el('span', { className: 'label', textContent: label }),
+      FALLBACK[collection]
+        ? el('button', { type: 'button', className: 'label edit', title: t('edit'), textContent: `${label} ✏️`, onclick: () => startEdit(collection, record) })
+        : el('span', { className: 'label', textContent: label }),
       el('button', {
         className: 'btn small danger', textContent: t('delete'),
         onclick: () => exclusive(async () => {
@@ -212,6 +223,55 @@
     $('#m-kids').replaceChildren(...state.kids.map((k) => row('kids', k, t('kidRow', { avatar: k.avatar || '🐶', name: k.name, n: k.points }), t('askDeleteKid', { name: k.name }))));
     $('#m-chores').replaceChildren(...state.chores.map((c) => row('chores', c, `${c.title} +${c.points}${c.is_daily ? t('dailySuffix') : ''}`, t('askDeleteChore', { title: c.title }))));
     $('#m-rewards').replaceChildren(...state.rewards.map((r) => row('rewards', r, `${r.title} · ${t('pts', { n: r.cost })}`, t('askDeleteReward', { title: r.title }))));
+  }
+
+  // 修改：把项目填回对应的添加表单，按钮变成“保存”
+  const FORMS = { chores: '#add-chore', rewards: '#add-reward' };
+
+  function setEditing(form, id) {
+    form.dataset.editing = id;
+    const submit = form.querySelector('.primary');
+    submit.dataset.i18n = id ? 'save' : 'add';
+    submit.textContent = t(submit.dataset.i18n);
+  }
+
+  function resetForm(form, collection) {
+    form.reset();
+    setEditing(form, '');
+    if (FALLBACK[collection]) setFormIcon(form, FALLBACK[collection]);
+  }
+
+  function startEdit(collection, record) {
+    const form = $(FORMS[collection]);
+    const { elements } = form;
+    elements.title.value = record.title;
+    elements.note.value = record.note || '';
+    if (collection === 'chores') {
+      elements.points.value = record.points;
+      elements.is_daily.checked = record.is_daily;
+    } else {
+      elements.cost.value = record.cost;
+    }
+    setFormIcon(form, record.icon || FALLBACK[collection]);
+    setEditing(form, record.id);
+    form.scrollIntoView({ block: 'center' });
+  }
+
+  async function importList() {
+    const list = PawPresets.missing(I18n.lang, state.chores, state.rewards);
+    if (!list.chores.length && !list.rewards.length) return toast(t('nothingToImport'));
+    if (!(await ask(t('askImport', { c: list.chores.length, r: list.rewards.length })))) return;
+    await exclusive(async () => {
+      // 逐条写入，保持清单里的顺序；中途失败再点一次只会补缺的
+      try {
+        for (const name of ['chores', 'rewards']) {
+          for (const item of list[name]) await pb.collection(name).create(item);
+        }
+        toast(t('imported'));
+      } finally {
+        await loadAll();
+      }
+    });
   }
 
   function selectKid(id) {
@@ -228,12 +288,13 @@
       e.preventDefault();
       const form = e.target;
       const data = toRecord(new FormData(form));
+      const editing = form.dataset.editing;
       exclusive(async () => {
-        await pb.collection(collection).create(data);
-        form.reset();
-        if (form.elements.icon) setFormIcon(form, FALLBACK[collection]);
+        if (editing) await pb.collection(collection).update(editing, data);
+        else await pb.collection(collection).create(data);
+        resetForm(form, collection);
         await loadAll();
-        toast(t('added'));
+        toast(t(editing ? 'saved' : 'added'));
       });
     });
   }
@@ -284,12 +345,15 @@
 
   $('#manage-btn').addEventListener('click', () => $('#manage').showModal());
   $('[data-close]').addEventListener('click', () => $('#manage').close());
+  $('#import').addEventListener('click', importList);
+  // 关闭家长管理时放弃未保存的修改
+  $('#manage').addEventListener('close', () => Object.entries(FORMS).forEach(([collection, id]) => resetForm($(id), collection)));
   $('#logout').addEventListener('click', logout);
   document.querySelectorAll('[data-answer]').forEach((b) => b.addEventListener('click', () => $('#confirm').close(b.dataset.answer)));
 
   addForm('#add-kid', 'kids', (f) => ({ name: f.get('name').trim(), avatar: f.get('avatar').trim(), points: 0 }));
-  addForm('#add-chore', 'chores', (f) => ({ title: f.get('title').trim(), icon: f.get('icon'), points: Number(f.get('points')), is_daily: f.has('is_daily') }));
-  addForm('#add-reward', 'rewards', (f) => ({ title: f.get('title').trim(), icon: f.get('icon'), cost: Number(f.get('cost')) }));
+  addForm('#add-chore', 'chores', (f) => ({ title: f.get('title').trim(), icon: f.get('icon'), points: Number(f.get('points')), note: f.get('note').trim(), is_daily: f.has('is_daily') }));
+  addForm('#add-reward', 'rewards', (f) => ({ title: f.get('title').trim(), icon: f.get('icon'), cost: Number(f.get('cost')), note: f.get('note').trim() }));
 
   $('#picker-close').addEventListener('click', () => $('#picker').close(''));
   document.querySelectorAll('[data-pick]').forEach((button) => {
