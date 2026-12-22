@@ -354,6 +354,13 @@
     $('#login-error').textContent = key ? t(key) : '';
   }
 
+  let loginOk = '';
+  function setLoginOk(key) {
+    loginOk = key;
+    $('#login-ok').textContent = key ? t(key) : '';
+    $('#login-ok').hidden = !key;
+  }
+
   function showLogin(message = '') {
     document.querySelectorAll('dialog[open]').forEach((d) => d.close());
     $('#app').hidden = true;
@@ -377,8 +384,8 @@
   }
 
   // 登录 / 注册家庭 / 用邀请码加入，共用一个表单
-  const MODES = { login: ['parentLogin', 'login'], signup: ['signupTitle', 'signup'], join: ['joinTitle', 'join'] };
-  const API_ERRORS = { weak_password: 'errWeak', email_taken: 'errTaken', bad_invite: 'errInvite', limit_reached: 'errLimit' };
+  const MODES = { login: ['parentLogin', 'login'], signup: ['signupTitle', 'signup'], join: ['joinTitle', 'join'], forgot: ['forgotTitle', 'forgot'], reset: ['resetTitle', 'reset'] };
+  const API_ERRORS = { weak_password: 'errWeak', email_taken: 'errTaken', bad_invite: 'errInvite', bad_link: 'errLink', limit_reached: 'errLimit' };
   let mode = 'login';
   let quota = null;
 
@@ -386,7 +393,7 @@
     mode = next;
     const form = $('#login-form');
     const [title, submit] = MODES[mode];
-    [['#login-title', title], ['#login-submit', submit]].forEach(([sel, key]) => {
+    [['#login-title', title], ['#login-submit', submit], ['#password-label', mode === 'reset' ? 'newPassword' : 'password']].forEach(([sel, key]) => {
       $(sel).dataset.i18n = key;
       $(sel).textContent = t(key);
     });
@@ -395,9 +402,10 @@
       const input = n.querySelector('input');
       if (input) input.disabled = n.hidden; // 隐藏的必填项不参与校验
     });
-    form.querySelectorAll('[data-go]').forEach((b) => { b.hidden = b.dataset.go === mode; });
+    form.querySelectorAll('[data-go]').forEach((b) => { b.hidden = b.dataset.go === mode || (b.dataset.go === 'forgot' && mode !== 'login'); });
     form.password.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
     setLoginError('');
+    setLoginOk('');
     renderQuota();
     if (mode === 'signup') loadQuota();
   }
@@ -416,9 +424,14 @@
 
   // 成功返回 true；失败时显示原因
   async function register(form) {
-    const body = { email: form.email.value.trim(), password: form.password.value };
-    if (mode === 'signup') body.family = form.family.value.trim();
-    else body.code = form.code.value.trim();
+    const email = form.email.value.trim();
+    const password = form.password.value;
+    const body = {
+      signup: { family: form.family.value.trim(), email, password },
+      join: { code: form.code.value.trim(), email, password },
+      forgot: { email, note: form.note.value.trim() },
+      reset: { token: window.hpReset, password },
+    }[mode];
     try {
       await pb.send(`/api/hp/${mode}`, { method: 'POST', body });
       return true;
@@ -440,6 +453,15 @@
 
   async function submitLogin(form) {
     setLoginError('');
+    setLoginOk('');
+    if (mode === 'forgot' || mode === 'reset') {
+      const done = mode === 'forgot' ? 'forgotSent' : 'resetDone';
+      if (!(await register(form))) return;
+      form.reset();
+      setMode('login');
+      setLoginOk(done);
+      return;
+    }
     const isNew = mode !== 'login';
     if (isNew) {
       if (!(await register(form))) return;
@@ -529,6 +551,10 @@
   });
 
   async function start() {
+    if (window.hpReset) {
+      logout();
+      return setMode('reset');
+    }
     if (!pb.authStore.isValid || me()?.collectionName !== 'parents') {
       logout();
       if (window.hpInvite) {
@@ -548,6 +574,7 @@
   document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click', () => {
     I18n.toggle();
     setLoginError(loginError);
+    setLoginOk(loginOk);
     renderQuota();
     if (!$('#app').hidden) render();
   }));

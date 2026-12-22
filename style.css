@@ -20,6 +20,8 @@ input:not([type=checkbox]) { width: 100%; min-height: 48px; padding: 0 14px; bor
 .logo { width: 88px; height: 88px; margin: 0 auto; border-radius: 24px; }
 .error { color: var(--bad); font-size: 15px; min-height: 1.4em; }
 
+.ok { color: var(--ok); font-size: 15px; font-weight: 700; }
+.error:empty { display: none; }
 .hint { color: var(--muted); font-size: 15px; }
 .link { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--main-dark); font-size: 15px; text-decoration: underline; }
 .switch { display: grid; }

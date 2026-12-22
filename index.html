@@ -12,9 +12,10 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <script>
-    // 邀请链接 #join=邀请码：先取出并从地址里去掉，避免被统计代码记录
-    if (location.hash.startsWith('#join=')) {
-      window.hpInvite = decodeURIComponent(location.hash.slice(6));
+    // 邀请链接 #join=邀请码、重设密码链接 #reset=…：先取出并从地址里去掉，避免被统计代码记录
+    if (/^#(join|reset)=/.test(location.hash)) {
+      const [key, value] = location.hash.slice(1).split('=');
+      window[key === 'join' ? 'hpInvite' : 'hpReset'] = decodeURIComponent(value);
       history.replaceState(null, '', location.pathname);
     }
   </script>
@@ -36,13 +37,17 @@
       <p id="quota" class="hint" hidden></p>
       <label data-mode="signup" hidden><span data-i18n="familyName">家庭名称</span><input name="family" maxlength="30" required disabled></label>
       <label data-mode="join" hidden><span data-i18n="inviteCode">邀请码</span><input name="code" maxlength="20" autocapitalize="characters" autocomplete="off" required disabled></label>
-      <label><span data-i18n="email">邮箱</span><input name="email" type="email" autocomplete="username" required></label>
-      <label><span data-i18n="password">密码</span><input name="password" type="password" autocomplete="current-password" required></label>
-      <p class="hint" data-mode="signup join" data-i18n="passwordHint" hidden>密码至少 8 位</p>
+      <label data-mode="login signup join forgot"><span data-i18n="email">邮箱</span><input name="email" type="email" autocomplete="username" required></label>
+      <label data-mode="login signup join reset"><span id="password-label" data-i18n="password">密码</span><input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="hint" data-mode="signup join reset" data-i18n="passwordHint" hidden>密码至少 8 位</p>
+      <label data-mode="forgot" hidden><span data-i18n="forgotNote">留言（可不填）</span><input name="note" maxlength="200" disabled></label>
+      <p class="hint" data-mode="forgot" data-i18n="forgotHint" hidden></p>
       <button id="login-submit" class="btn primary" data-i18n="login">登录</button>
       <p id="login-error" class="error" role="alert"></p>
+      <p id="login-ok" class="ok" role="status" hidden></p>
       <div class="switch">
-        <button type="button" class="link" data-go="login" data-i18n="goLogin" hidden>已有账号，去登录</button>
+        <button type="button" class="link" data-go="forgot" data-i18n="goForgot">忘记密码？</button>
+        <button type="button" class="link" data-go="login" data-i18n="goLogin" hidden>返回登录</button>
         <button type="button" class="link" data-go="signup" data-i18n="goSignup">注册新的家庭账号</button>
         <button type="button" class="link" data-go="join" data-i18n="goJoin">我有邀请码，加入家庭</button>
       </div>

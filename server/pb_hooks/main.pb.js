@@ -65,3 +65,55 @@ onRecordCreateRequest((e) => {
   }
   e.next()
 }, "kids", "chores", "rewards")
+
+// 忘记密码：只记录请求，等站长审核。无论邮箱有没有注册，都返回同样的结果。
+// 没注册的邮箱不保存；同一账号同时只有一条待审核，所以大量提交也不会堆积。
+routerAdd("POST", "/api/hp/forgot", (e) => {
+  const body = new DynamicModel({ email: "", note: "" })
+  e.bindBody(body)
+  try {
+    const account = e.app.findAuthRecordByEmail("parents", body.email.trim())
+    if (e.app.countRecords("reset_requests", $dbx.hashExp({ account: account.id, status: "pending" })) === 0) {
+      const r = new Record(e.app.findCollectionByNameOrId("reset_requests"))
+      r.set("account", account.id)
+      r.set("email", account.email())
+      r.set("note", body.note.trim().slice(0, 200))
+      r.set("status", "pending")
+      e.app.save(r)
+    }
+  } catch (_) {}
+  return e.json(200, { ok: true })
+})
+
+// 站长在后台把 status 改成 approved 时，生成 3 天有效的一次性链接
+onRecordUpdateRequest((e) => {
+  const status = e.record.getString("status")
+  if (status !== e.record.original().getString("status")) {
+    const approved = status === "approved"
+    e.record.set("reset_link", approved ? `${e.app.settings().meta.appURL}/#reset=${$security.randomString(40)}` : "")
+    e.record.set("link_expires", approved ? new Date(Date.now() + 3 * 86400 * 1000).toISOString() : "")
+  }
+  e.next()
+}, "reset_requests")
+
+// 用链接设新密码；成功后链接作废，该账号在所有设备上的旧登录也失效
+routerAdd("POST", "/api/hp/reset", (e) => {
+  const hp = require(`${__hooks}/hp.js`)
+  const body = new DynamicModel({ token: "", password: "" })
+  e.bindBody(body)
+  return hp.run(e, (tx) => {
+    if (body.token.length !== 40) return "bad_link"
+    if (body.password.length < 8) return "weak_password"
+    let r
+    try {
+      r = tx.findFirstRecordByFilter("reset_requests", "status = 'approved' && link_expires > @now && reset_link = {:link}",
+        { link: `${tx.settings().meta.appURL}/#reset=${body.token}` })
+    } catch (_) { return "bad_link" }
+    const account = tx.findRecordById("parents", r.getString("account"))
+    account.setPassword(body.password)
+    tx.save(account)
+    r.set("status", "done")
+    r.set("reset_link", "")
+    tx.save(r)
+  })
+})
