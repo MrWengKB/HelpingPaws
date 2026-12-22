@@ -4,6 +4,13 @@
   const STRINGS = {
     zh: {
       parentLogin: '请家长登录', email: '邮箱', password: '密码', login: '登录',
+      signupTitle: '注册家庭账号', joinTitle: '加入家庭', familyName: '家庭名称', inviteCode: '邀请码', passwordHint: '密码至少 8 位',
+      signup: '注册', join: '加入', goLogin: '已有账号，去登录', goSignup: '注册新的家庭账号', goJoin: '我有邀请码，加入家庭',
+      quotaLeft: '本月还有 {n} 个家庭名额', quotaFull: '本月的家庭名额已满，请下个月 1 日再来',
+      errInvalid: '没有成功，请检查邮箱等信息', errWeak: '密码至少 8 位', errTaken: '这个邮箱已经注册过了', errInvite: '邀请码不对或已过期', errLimit: '数量已达上限',
+      created: '账号已建好，请登录', family: '我的家庭', invite: '👋 邀请家人', inviteHint: '7 天内有效。家人用它设立自己的登录账号；重新生成后，旧的就失效。',
+      copyInvite: '复制邀请链接', copied: '已复制，可以发给家人', copyFailed: '复制不了，请手动把邀请码发给家人',
+      you: '（我）', ownerTag: '管理员', remove: '移除', askRemove: '移除 {name}？对方将不能再登录，家庭数据不受影响。',
       manage: '家长管理', done: '完成', cancel: '取消', ok: '确定', add: '添加', delete: '删除', logout: '退出登录',
       tabChores: '🧹 家务打卡', tabRewards: '🎁 奖励兑换', tabLogs: '📒 记录明细',
       kids: '小朋友', chores: '家务任务', rewards: '奖励项目',
@@ -25,6 +32,13 @@
     },
     en: {
       parentLogin: 'Parent sign-in', email: 'Email', password: 'Password', login: 'Sign in',
+      signupTitle: 'Create a family account', joinTitle: 'Join a family', familyName: 'Family name', inviteCode: 'Invite code', passwordHint: 'Password: at least 8 characters',
+      signup: 'Sign up', join: 'Join', goLogin: 'I have an account', goSignup: 'Create a family account', goJoin: 'I have an invite code',
+      quotaLeft: '{n} family spots left this month', quotaFull: 'All family spots for this month are taken. Please come back on the 1st.',
+      errInvalid: 'That didn’t work. Please check your email and details.', errWeak: 'Password needs at least 8 characters', errTaken: 'This email is already registered', errInvite: 'Invite code is wrong or expired', errLimit: 'You have reached the limit',
+      created: 'Account created. Please sign in.', family: 'My family', invite: '👋 Invite family', inviteHint: 'Valid for 7 days. Family members use it to create their own sign-in. A new code replaces the old one.',
+      copyInvite: 'Copy invite link', copied: 'Copied. Send it to your family.', copyFailed: 'Couldn’t copy. Please send the code yourself.',
+      you: ' (me)', ownerTag: 'Admin', remove: 'Remove', askRemove: 'Remove {name}? They can no longer sign in. Family data is kept.',
       manage: 'Parents', done: 'Done', cancel: 'Cancel', ok: 'OK', add: 'Add', delete: 'Delete', logout: 'Sign out',
       tabChores: '🧹 Chores', tabRewards: '🎁 Rewards', tabLogs: '📒 History',
       kids: 'Kids', chores: 'Chores', rewards: 'Rewards',

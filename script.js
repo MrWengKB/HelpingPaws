@@ -7,8 +7,9 @@
 
   const $ = (sel) => document.querySelector(sel);
   const { t } = I18n;
-  const state = { kids: [], chores: [], rewards: [], logs: [], today: [], kidId: localStorage.getItem('hp.kid'), tab: 'chores', busy: false };
+  const state = { family: null, members: [], kids: [], chores: [], rewards: [], logs: [], today: [], kidId: localStorage.getItem('hp.kid'), tab: 'chores', busy: false };
 
+  const me = () => pb.authStore.record;
   const kid = () => state.kids.find((k) => k.id === state.kidId);
 
   function el(tag, props = {}, ...children) {
@@ -53,6 +54,7 @@
     console.error(err);
     if (err.status === 401 || err.status === 403) return logout('expired');
     if (err.status === 429) return toast(t('tooFast'));
+    if (/limit_reached/i.test(err.response?.message)) return toast(t('errLimit'));
     if (err.status === 0) return toast(t('offline'));
     toast(t('failed'));
   }
@@ -79,15 +81,20 @@
 
   // ---------- 数据 ----------
   async function loadAll() {
-    const [kids, chores, rewards] = await Promise.all([
+    const { token } = pb.authStore;
+    const [family, members, kids, chores, rewards] = await Promise.all([
+      pb.collection('families').getOne(me().family),
+      pb.collection('parents').getFullList({ sort: '-is_owner,email' }),
       pb.collection('kids').getFullList({ sort: 'created' }),
       pb.collection('chores').getFullList({ sort: 'created' }),
       pb.collection('rewards').getFullList({ sort: 'cost' }),
     ]);
-    Object.assign(state, { kids, chores, rewards });
+    if (token !== pb.authStore.token) return; // 期间退出或换了账号
+    const invite = family.invite_code && new Date(family.invite_expires.replace(' ', 'T')) > new Date() ? family.invite_code : '';
+    Object.assign(state, { family, members, invite, kids, chores, rewards });
     if (!kid()) state.kidId = kids[0]?.id || null;
     await loadKidLogs();
-    render();
+    if (token === pb.authStore.token) render();
   }
 
   async function loadKidLogs() {
@@ -207,8 +214,33 @@
       group('dailyGroup', daily, 0), group('helperGroup', helper, daily.length));
   }
 
+  function renderFamily() {
+    const { family, members } = state;
+    if (!family) return;
+    const owner = me().is_owner;
+    const input = $('#family-form').elements.name;
+    if (document.activeElement !== input) input.value = family.name; // 不覆盖正在输入的内容
+    input.readOnly = !owner;
+    $('#family-form .btn').hidden = !owner;
+    $('#invite').hidden = !owner;
+    $('#invite-box').hidden = !owner || !state.invite;
+    $('#invite-code').textContent = state.invite || '';
+    $('#m-members').replaceChildren(...members.map((m) => el('li', {},
+      el('span', { className: 'label', textContent: `${m.email}${m.id === me().id ? t('you') : ''}` }),
+      ...(m.is_owner ? [el('span', { className: 'hint', textContent: t('ownerTag') })] : []),
+      ...(owner && !m.is_owner ? [el('button', {
+        className: 'btn small danger', textContent: t('remove'),
+        onclick: () => exclusive(async () => {
+          if (!(await ask(t('askRemove', { name: m.email })))) return;
+          await pb.collection('parents').delete(m.id);
+          await loadAll();
+        }),
+      })] : []))));
+  }
+
   function renderManage() {
     renderPresets();
+    renderFamily();
     const iconButton = (collection, record) => el('button', {
       className: 'icon-btn', ariaLabel: t('changeIcon'),
       onclick: async () => {
@@ -281,7 +313,7 @@
       // 逐条写入，保持清单里的顺序；中途失败再点一次只会补缺的
       try {
         for (const name of ['chores', 'rewards']) {
-          for (const item of list[name]) await pb.collection(name).create(item);
+          for (const item of list[name]) await pb.collection(name).create({ ...item, family: me().family });
         }
         toast(t('imported'));
       } finally {
@@ -307,7 +339,7 @@
       const editing = form.dataset.editing;
       exclusive(async () => {
         if (editing) await pb.collection(collection).update(editing, data);
-        else await pb.collection(collection).create(data);
+        else await pb.collection(collection).create({ ...data, family: me().family });
         resetForm(form, collection);
         await loadAll();
         toast(t(editing ? 'saved' : 'added'));
@@ -337,20 +369,114 @@
 
   function logout(message) {
     pb.authStore.clear();
+    // 清掉上一个家庭的内容，换账号登录时不会闪现
+    Object.assign(state, { family: null, members: [], invite: '', kids: [], chores: [], rewards: [], logs: [], today: [] });
+    $('#m-members').replaceChildren();
+    render();
     showLogin(typeof message === 'string' ? message : '');
   }
 
+  // 登录 / 注册家庭 / 用邀请码加入，共用一个表单
+  const MODES = { login: ['parentLogin', 'login'], signup: ['signupTitle', 'signup'], join: ['joinTitle', 'join'] };
+  const API_ERRORS = { weak_password: 'errWeak', email_taken: 'errTaken', bad_invite: 'errInvite', limit_reached: 'errLimit' };
+  let mode = 'login';
+  let quota = null;
+
+  function setMode(next) {
+    mode = next;
+    const form = $('#login-form');
+    const [title, submit] = MODES[mode];
+    [['#login-title', title], ['#login-submit', submit]].forEach(([sel, key]) => {
+      $(sel).dataset.i18n = key;
+      $(sel).textContent = t(key);
+    });
+    form.querySelectorAll('[data-mode]').forEach((n) => {
+      n.hidden = !n.dataset.mode.split(' ').includes(mode);
+      const input = n.querySelector('input');
+      if (input) input.disabled = n.hidden; // 隐藏的必填项不参与校验
+    });
+    form.querySelectorAll('[data-go]').forEach((b) => { b.hidden = b.dataset.go === mode; });
+    form.password.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+    setLoginError('');
+    renderQuota();
+    if (mode === 'signup') loadQuota();
+  }
+
+  function renderQuota() {
+    const show = mode === 'signup' && quota !== null;
+    $('#quota').hidden = !show;
+    if (show) $('#quota').textContent = quota > 0 ? t('quotaLeft', { n: quota }) : t('quotaFull');
+    $('#login-submit').disabled = show && quota < 1;
+  }
+
+  async function loadQuota() {
+    try { quota = (await pb.send('/api/hp/quota', {})).left; } catch (_) { quota = null; }
+    renderQuota();
+  }
+
+  // 成功返回 true；失败时显示原因
+  async function register(form) {
+    const body = { email: form.email.value.trim(), password: form.password.value };
+    if (mode === 'signup') body.family = form.family.value.trim();
+    else body.code = form.code.value.trim();
+    try {
+      await pb.send(`/api/hp/${mode}`, { method: 'POST', body });
+      return true;
+    } catch (err) {
+      const code = err.response?.message;
+      if (code === 'quota_full') { quota = 0; renderQuota(); }
+      else setLoginError(API_ERRORS[code] || (err.status === 400 ? 'errInvalid' : err.status === 429 ? 'tooManyLogin' : 'serverDown'));
+      return false;
+    }
+  }
+
+  let submitting = false;
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const form = e.target;
+    if (submitting) return;
+    submitting = true;
+    try { await submitLogin(e.target); } finally { submitting = false; }
+  });
+
+  async function submitLogin(form) {
     setLoginError('');
+    const isNew = mode !== 'login';
+    if (isNew) {
+      if (!(await register(form))) return;
+      setMode('login'); // 账号已建好；万一自动登录失败，用户可以直接登录
+    }
     try {
       await pb.collection('parents').authWithPassword(form.email.value.trim(), form.password.value);
       form.reset();
       showApp();
     } catch (err) {
-      setLoginError(err.status === 400 ? 'badLogin' : err.status === 429 ? 'tooManyLogin' : 'serverDown');
+      setLoginError(isNew ? 'created' : err.status === 400 ? 'badLogin' : err.status === 429 ? 'tooManyLogin' : 'serverDown');
     }
+  }
+
+  document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.go)));
+
+  $('#family-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = e.target.elements.name;
+    input.blur();
+    exclusive(async () => {
+      await pb.collection('families').update(me().family, { name: input.value.trim() });
+      await loadAll();
+      toast(t('saved'));
+    });
+  });
+
+  $('#invite').addEventListener('click', () => exclusive(async () => {
+    state.invite = (await pb.send('/api/hp/invite', { method: 'POST' })).code;
+    renderFamily();
+  }));
+
+  $('#invite-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(`${location.origin}/#join=${state.invite}`);
+      toast(t('copied'));
+    } catch (_) { toast(t('copyFailed')); }
   });
 
   document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
@@ -403,7 +529,14 @@
   });
 
   async function start() {
-    if (!pb.authStore.isValid || pb.authStore.record?.collectionName !== 'parents') return logout();
+    if (!pb.authStore.isValid || me()?.collectionName !== 'parents') {
+      logout();
+      if (window.hpInvite) {
+        setMode('join');
+        $('#login-form').code.value = window.hpInvite;
+      }
+      return;
+    }
     try {
       await pb.collection('parents').authRefresh();
     } catch (err) {
@@ -415,6 +548,7 @@
   document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click', () => {
     I18n.toggle();
     setLoginError(loginError);
+    renderQuota();
     if (!$('#app').hidden) render();
   }));
 

@@ -20,6 +20,17 @@ input:not([type=checkbox]) { width: 100%; min-height: 48px; padding: 0 14px; bor
 .logo { width: 88px; height: 88px; margin: 0 auto; border-radius: 24px; }
 .error { color: var(--bad); font-size: 15px; min-height: 1.4em; }
 
+.hint { color: var(--muted); font-size: 15px; }
+.link { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--main-dark); font-size: 15px; text-decoration: underline; }
+.switch { display: grid; }
+.btn:disabled { opacity: .5; }
+#invite { width: 100%; margin-top: 8px; }
+#invite-box { display: grid; justify-items: center; gap: 8px; margin-top: 8px; padding: 14px; background: var(--card); border-radius: 18px; text-align: center; }
+#invite-code { font-size: 28px; letter-spacing: 4px; user-select: all; }
+#m-members { margin-top: 8px; }
+#m-members li { min-height: 48px; padding-right: 14px; }
+#m-members li:has(button) { padding-right: 6px; }
+
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .topbar h1 { font-size: 22px; color: var(--main-dark); }
 .actions { display: flex; gap: 8px; }
