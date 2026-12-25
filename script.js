@@ -128,8 +128,10 @@
 
   const doChore = (chore) => exclusive(async () => {
     if (!kid()) return;
+    PawMeow.unlock();
     if (!(await ask(t('askChore', { name: kid().name, title: chore.title })))) return;
     await changePoints(chore.points, chore.title, chore.id);
+    PawMeow.play();
     await loadAll();
     celebrate('⭐');
     const cheers = t('cheers');
