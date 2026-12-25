@@ -60,6 +60,7 @@
         <h1>🐾 HelpingPaws</h1>
         <div class="actions">
           <button type="button" class="btn small lang-btn"></button>
+          <button type="button" id="lock-btn" class="btn small" data-i18n-label="lock" hidden>🔒</button>
           <button id="manage-btn" class="btn small" data-i18n="manage">家长管理</button>
         </div>
       </div>
@@ -148,6 +149,19 @@
       <button class="btn" data-answer="no" data-i18n="cancel">取消</button>
       <button class="btn primary" data-answer="yes" data-i18n="ok">确定</button>
     </div>
+  </dialog>
+
+  <dialog id="unlock">
+    <form id="unlock-form">
+      <p data-i18n="unlockTitle">请家长输入密码</p>
+      <p id="unlock-account" class="hint"></p>
+      <input name="password" type="password" autocomplete="new-password" required autofocus data-i18n-ph="password">
+      <p id="unlock-error" class="error" role="alert"></p>
+      <div class="row">
+        <button type="button" id="unlock-cancel" class="btn" data-i18n="cancel">取消</button>
+        <button class="btn primary" data-i18n="ok">确定</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toast" role="status" aria-live="polite"></div>

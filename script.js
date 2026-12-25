@@ -50,6 +50,63 @@
     return new Promise((resolve) => d.addEventListener('close', () => resolve(d.returnValue === 'yes'), { once: true }));
   }
 
+  // ---------- 家长验证 ----------
+  // 页面默认只读。打卡、兑换、管理前要输当前账号的密码，之后半小时内免输；隔天重新输。
+  const UNLOCK_MS = 30 * 60 * 1000;
+  let lockTimer;
+
+  function unlocked() {
+    const saved = JSON.parse(localStorage.getItem('hp.unlock') || 'null');
+    if (!saved || saved.id !== me()?.id) return false;
+    const age = Date.now() - saved.at;
+    return age >= 0 && age < UNLOCK_MS && new Date(saved.at).toDateString() === new Date().toDateString();
+  }
+
+  function renderLock() {
+    clearTimeout(lockTimer);
+    const open = unlocked();
+    $('#lock-btn').hidden = !open;
+    if (open) lockTimer = setTimeout(renderLock, 15000); // 到时间后收起“锁定”按钮
+  }
+
+  function lock() {
+    localStorage.removeItem('hp.unlock');
+    renderLock();
+  }
+
+  // 已验证返回 true；否则弹出密码框，取消返回 false
+  async function requireParent() {
+    if (unlocked()) return true;
+    const d = $('#unlock');
+    $('#unlock-form').reset();
+    $('#unlock-error').textContent = '';
+    $('#unlock-account').textContent = me().email;
+    d.returnValue = 'no';
+    d.showModal();
+    return new Promise((resolve) => d.addEventListener('close', () => resolve(d.returnValue === 'yes'), { once: true }));
+  }
+
+  let checking = false;
+  async function submitUnlock(e) {
+    e.preventDefault();
+    if (checking) return;
+    checking = true;
+    const input = e.target.elements.password;
+    const account = me();
+    try {
+      await pb.collection('parents').authWithPassword(account.email, input.value);
+      if (!$('#unlock').open) return; // 验证期间已取消
+      localStorage.setItem('hp.unlock', JSON.stringify({ id: account.id, at: Date.now() }));
+      renderLock();
+      $('#unlock').close('yes');
+    } catch (err) {
+      $('#unlock-error').textContent = t(err.status === 400 ? 'badPassword' : err.status === 429 ? 'tooManyLogin' : 'serverDown');
+      input.select();
+    } finally {
+      checking = false;
+    }
+  }
+
   function fail(err) {
     console.error(err);
     if (err.status === 401 || err.status === 403) return logout('expired');
@@ -123,12 +180,12 @@
   async function exclusive(fn) {
     if (state.busy) return;
     state.busy = true;
-    try { await fn(); } catch (err) { fail(err); } finally { state.busy = false; }
+    try { if (await requireParent()) await fn(); } catch (err) { fail(err); } finally { state.busy = false; }
   }
 
-  const doChore = (chore) => exclusive(async () => {
+  // PawMeow.unlock 必须在点击的当下调用，不能等输完密码之后
+  const doChore = (chore) => (PawMeow.unlock(), exclusive(async () => {
     if (!kid()) return;
-    PawMeow.unlock();
     if (!(await ask(t('askChore', { name: kid().name, title: chore.title })))) return;
     await changePoints(chore.points, chore.title, chore.id);
     PawMeow.play();
@@ -136,7 +193,7 @@
     celebrate('⭐');
     const cheers = t('cheers');
     toast(`${cheers[Math.floor(Math.random() * cheers.length)]} ${t('earned', { n: chore.points })}`);
-  });
+  }));
 
   const redeem = (reward) => exclusive(async () => {
     if (!kid()) return;
@@ -200,6 +257,7 @@
       el('span', { className: l.points_change > 0 ? 'plus' : 'minus', textContent: `${l.points_change > 0 ? '+' : ''}${l.points_change}` })))));
 
     renderManage();
+    renderLock();
   }
 
   // 只在语言变化时重建，避免刷新数据时丢掉当前选择
@@ -371,12 +429,14 @@
   }
 
   function showApp() {
+    renderLock();
     $('#login').hidden = true;
     $('#app').hidden = false;
     loadAll().catch(fail);
   }
 
   function logout(message) {
+    lock();
     pb.authStore.clear();
     // 清掉上一个家庭的内容，换账号登录时不会闪现
     Object.assign(state, { family: null, members: [], invite: '', kids: [], chores: [], rewards: [], logs: [], today: [] });
@@ -472,6 +532,7 @@
     try {
       await pb.collection('parents').authWithPassword(form.email.value.trim(), form.password.value);
       form.reset();
+      lock(); // 刚登录也是只读
       showApp();
     } catch (err) {
       setLoginError(isNew ? 'created' : err.status === 400 ? 'badLogin' : err.status === 429 ? 'tooManyLogin' : 'serverDown');
@@ -509,7 +570,12 @@
     ['chores', 'rewards', 'logs'].forEach((t) => { $(`#tab-${t}`).hidden = t !== state.tab; });
   }));
 
-  $('#manage-btn').addEventListener('click', () => $('#manage').showModal());
+  $('#manage-btn').addEventListener('click', async () => {
+    if (await requireParent()) $('#manage').showModal();
+  });
+  $('#lock-btn').addEventListener('click', lock);
+  $('#unlock-form').addEventListener('submit', submitUnlock);
+  $('#unlock-cancel').addEventListener('click', () => $('#unlock').close('no'));
   $('[data-close]').addEventListener('click', () => $('#manage').close());
   $('#import').addEventListener('click', importList);
   $('#chore-preset').addEventListener('change', (e) => {
@@ -549,7 +615,10 @@
 
   // 回到前台时刷新（其他设备可能改过数据，或者已经过了一天）
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && pb.authStore.isValid) loadAll().catch(fail);
+    if (!document.hidden && pb.authStore.isValid) {
+      renderLock();
+      loadAll().catch(fail);
+    }
   });
 
   async function start() {
