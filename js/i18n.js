@@ -32,7 +32,7 @@
       cheers: ['太棒啦！', '好样的！', '你真是小帮手！', '爪爪为你鼓掌！', '继续加油！'],
       earned: '+{n} 分', notEnough: '积分不够啦，再攒一攒', redeemOk: '兑换成功：{title}', added: '已添加',
       expired: '登录已失效，请重新登录', tooFast: '点得太快啦，稍等一下再试', offline: '连不上服务器，请检查网络', failed: '没有成功，请再试一次',
-      badLogin: '邮箱或密码不对', badPassword: '密码不对', unlockTitle: '请家长输入密码', lock: '锁定', tooManyLogin: '尝试太频繁，请稍后再试', serverDown: '连不上服务器，请稍后再试',
+      badLogin: '邮箱或密码不对', badPassword: '密码不对', unlockChore: '打卡加分：请家长输入密码', unlockRedeem: '兑换奖励：请家长输入密码', unlockManage: '家长管理：请输入密码', lock: '锁定', tooManyLogin: '尝试太频繁，请稍后再试', serverDown: '连不上服务器，请稍后再试',
     },
     en: {
       parentLogin: 'Parent sign-in', email: 'Email', password: 'Password', login: 'Sign in',
@@ -64,7 +64,7 @@
       cheers: ['Awesome!', 'Great job!', 'What a helper!', 'Paws up for you!', 'Keep it going!'],
       earned: '+{n} pts', notEnough: 'Not enough points yet. Keep going!', redeemOk: 'Redeemed: {title}', added: 'Added',
       expired: 'Your sign-in expired. Please sign in again.', tooFast: 'Too fast! Wait a moment and try again.', offline: 'Can’t reach the server. Check your connection.', failed: 'That didn’t work. Please try again.',
-      badLogin: 'Wrong email or password', badPassword: 'Wrong password', unlockTitle: 'Parents: enter your password', lock: 'Lock', tooManyLogin: 'Too many tries. Please wait a bit.', serverDown: 'Can’t reach the server. Please try again later.',
+      badLogin: 'Wrong email or password', badPassword: 'Wrong password', unlockChore: 'Add points: parent password', unlockRedeem: 'Redeem: parent password', unlockManage: 'Parents: enter your password', lock: 'Lock', tooManyLogin: 'Too many tries. Please wait a bit.', serverDown: 'Can’t reach the server. Please try again later.',
     },
   };
 

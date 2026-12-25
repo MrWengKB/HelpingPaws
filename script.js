@@ -75,8 +75,11 @@
   }
 
   // 已验证返回 true；否则弹出密码框，取消返回 false
-  async function requireParent() {
+  // title 说明这次要做什么：unlockChore / unlockRedeem / unlockManage
+  async function requireParent(title = 'unlockManage') {
     if (unlocked()) return true;
+    $('#unlock-title').dataset.i18n = title;
+    $('#unlock-title').textContent = t(title);
     const d = $('#unlock');
     $('#unlock-form').reset();
     $('#unlock-error').textContent = '';
@@ -177,10 +180,10 @@
   }
 
   // 防止连点：上一个操作完成前忽略新的点击
-  async function exclusive(fn) {
+  async function exclusive(fn, title) {
     if (state.busy) return;
     state.busy = true;
-    try { if (await requireParent()) await fn(); } catch (err) { fail(err); } finally { state.busy = false; }
+    try { if (await requireParent(title)) await fn(); } catch (err) { fail(err); } finally { state.busy = false; }
   }
 
   // PawMeow.unlock 必须在点击的当下调用，不能等输完密码之后
@@ -193,7 +196,7 @@
     celebrate('⭐');
     const cheers = t('cheers');
     toast(`${cheers[Math.floor(Math.random() * cheers.length)]} ${t('earned', { n: chore.points })}`);
-  }));
+  }, 'unlockChore'));
 
   const redeem = (reward) => exclusive(async () => {
     if (!kid()) return;
@@ -208,7 +211,7 @@
     await loadAll();
     celebrate('🎁');
     toast(t('redeemOk', { title: reward.title }));
-  });
+  }, 'unlockRedeem');
 
   // ---------- 界面 ----------
   function render() {
