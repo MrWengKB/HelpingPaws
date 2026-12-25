@@ -1,0 +1,3 @@
+#!/bin/sh
+# 每次提交前更新 index.html 里的版本号
+python3 server/githooks/stamp.py && git add index.html
