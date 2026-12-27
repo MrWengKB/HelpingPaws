@@ -47,8 +47,8 @@ input:not([type=checkbox]) { width: 100%; min-height: 48px; padding: 0 14px; bor
 .score strong { font-size: 56px; line-height: 1; color: var(--main-dark); font-variant-numeric: tabular-nums; }
 .score strong.pop { animation: pop .5s ease; }
 
-.tabs { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px 0; background: var(--bg); }
-.tabs button { min-height: 52px; border: 0; border-radius: 16px; background: var(--card); font-weight: 700; font-size: 15px; }
+.tabs { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 0; background: var(--bg); }
+.tabs button { min-height: 52px; padding: 4px; word-break: keep-all; border: 0; border-radius: 16px; background: var(--card); font-weight: 700; font-size: 15px; }
 .tabs button.active { background: var(--main); color: #3d1f08; }
 
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 8px; }

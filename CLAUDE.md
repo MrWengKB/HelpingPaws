@@ -16,3 +16,7 @@ rsync -avz --delete --chmod=D755,F644 --exclude='.git' --exclude='.gitignore' --
 - 改正式数据库前，先停服务并备份 `/opt/pocketbase/pb_data` 到 `/opt/pocketbase/backups/`。
 - 网站不发邮件。忘记密码走人工审核：请求存在 `reset_requests`（只有超级管理员能看到）；站长把 `status` 改为 `approved`，钩子生成 3 天有效的一次性 `reset_link`，由站长自己发到该账号的注册邮箱。测试脚本是 `server/test/reset.py`。
 - `index.html` 引用的 js / css 带内容指纹（`?v=…`），由 `server/githooks/pre-commit` 自动更新，避免手机缓存造成新旧文件混用。先提交、再同步；新克隆的仓库要运行一次 `git config core.hooksPath server/githooks`。
+- 宠物系统：`js/pet-core.js`（目录、价格、规则）由网站和服务器共用，改动后除了同步网站，还要把它复制到 `/opt/pocketbase/pb_hooks/pet-core.js`（root:pocketbase，640）。两边不一致时，页面显示的价格会和实际扣的不同。
+- 星星（`kids.stars`）只由服务器改：写入正数的 `logs` 时加同样多，买宠物用品时减；兑换奖励不影响星星，前端不能直接写。穿戴存在 `kids.wardrobe`，所有宠物共用；其他东西存在各只宠物的 `pets.state`。
+- 新增动物：`pet-core.js` 加毛色和物品，`pet-items.js` 加图标，`pet-art.js` 的 `ANIMALS` 加耳朵、口鼻、尾巴。身体、头和眼睛的位置不要改，否则穿戴对不上。
+- 改宠物规则或接口后，在空数据库的测试实例上运行 `python3 server/test/pets.py http://127.0.0.1:8099`。

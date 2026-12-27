@@ -214,6 +214,13 @@
   }, 'unlockRedeem');
 
   // ---------- 界面 ----------
+  // 星星：加分时同时得到，只能花在宠物上，兑换奖励不会减少
+  function renderStars() {
+    $('#stars').hidden = !kid();
+    $('#stars').textContent = `⭐ ${kid()?.stars || 0}`;
+    $('#stars').setAttribute('aria-label', t('starsLabel', { n: kid()?.stars || 0 }));
+  }
+
   function render() {
     const current = kid();
     $('#kids').replaceChildren(...state.kids.map((k) => el('button', {
@@ -223,6 +230,8 @@
 
     $('#score-name').textContent = current ? t('hasScore', { name: current.name }) : t('noKidYet');
     $('#score').textContent = current ? current.points : 0;
+    renderStars();
+    if (state.tab === 'pet') PawPet.show(current);
 
     const empty = (text) => [el('p', { className: 'empty', textContent: text })];
     const noKid = t('addKidFirst');
@@ -444,6 +453,7 @@
     // 清掉上一个家庭的内容，换账号登录时不会闪现
     Object.assign(state, { family: null, members: [], invite: '', kids: [], chores: [], rewards: [], logs: [], today: [] });
     $('#m-members').replaceChildren();
+    PawPet.reset();
     render();
     showLogin(typeof message === 'string' ? message : '');
   }
@@ -570,7 +580,8 @@
   document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
     state.tab = b.dataset.tab;
     document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
-    ['chores', 'rewards', 'logs'].forEach((t) => { $(`#tab-${t}`).hidden = t !== state.tab; });
+    ['chores', 'rewards', 'pet', 'logs'].forEach((t) => { $(`#tab-${t}`).hidden = t !== state.tab; });
+    if (state.tab === 'pet') PawPet.show(kid(), true);
   }));
 
   $('#manage-btn').addEventListener('click', async () => {
@@ -620,7 +631,7 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && pb.authStore.isValid) {
       renderLock();
-      loadAll().catch(fail);
+      loadAll().then(() => { if (state.tab === 'pet') PawPet.show(kid(), true); }).catch(fail);
     }
   });
 
@@ -653,6 +664,7 @@
     if (!$('#app').hidden) render();
   }));
 
+  PawPet.init({ pb, toast, fail, celebrate, onStars: renderStars });
   I18n.apply();
   start();
 })();

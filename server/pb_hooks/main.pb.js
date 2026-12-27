@@ -117,3 +117,79 @@ routerAdd("POST", "/api/hp/reset", (e) => {
     tx.save(r)
   })
 })
+
+// 加多少分就得多少星星。兑换奖励（负数）不影响星星。
+// 加分和写记录在同一个事务里（/api/batch），这里也用同一个事务。
+onRecordCreate((e) => {
+  e.next()
+  const n = e.record.getInt("points_change")
+  if (n > 0) {
+    e.app.db().newQuery("UPDATE kids SET stars = stars + {:n} WHERE id = {:id}")
+      .bind({ n, id: e.record.getString("kid_id") }).execute()
+  }
+}, "logs")
+
+// 宠物的所有动作：adopt 领养 · visit 打开页面 · cuddle 摸摸 · use 喂食/玩 · buy 购买 · wear 穿脱
+// 规则在 pet-core.js（和网站的 js/pet-core.js 是同一个文件），在事务里计算，多台设备同时操作也不会算错。
+routerAdd("POST", "/api/hp/pet", (e) => {
+  const core = require(`${__hooks}/pet-core.js`)
+  const body = new DynamicModel({ kid: "", pet: "", action: "", item: "", species: "", coat: "", name: "", day: "" })
+  e.bindBody(body)
+  const now = Date.now()
+  let code = "", out
+  try {
+    // 日期用小朋友当地的，但不能离服务器时间太远
+    if (!/^\d{4}-\d\d-\d\d$/.test(body.day) || !(Math.abs(Date.parse(body.day) - now) < 2 * 86400000)) throw "invalid"
+    e.app.runInTransaction((tx) => {
+      try {
+        let kid
+        try { kid = tx.findRecordById("kids", body.kid) } catch (_) { throw "invalid" }
+        if (kid.getString("family") !== e.auth.getString("family")) throw "invalid"
+        const wardrobe = JSON.parse(kid.getString("wardrobe") || "null") || []
+        const g = { stars: kid.getInt("stars"), wardrobe }
+        let pet, event
+        if (body.action === "adopt") {
+          const name = body.name.trim()
+          if (!core.validCoat(body.species, body.coat) || !name || [...name].length > 12) throw "invalid"
+          const count = tx.countRecords("pets", $dbx.hashExp({ kid_id: kid.id }))
+          if (count >= core.RULES.maxPets) throw "limit_reached"
+          const price = count ? core.RULES.nextPetPrice : 0
+          if (g.stars < price) throw "not_enough"
+          g.stars -= price
+          g.species = body.species
+          g.state = core.newState(g.species, now, body.day)
+          event = { code: "adopted", love: 0 }
+          pet = new Record(tx.findCollectionByNameOrId("pets"))
+          pet.set("kid_id", kid.id)
+          pet.set("species", body.species)
+          pet.set("coat", body.coat)
+          pet.set("name", name)
+        } else {
+          try { pet = tx.findRecordById("pets", body.pet) } catch (_) { throw "invalid" }
+          if (pet.getString("kid_id") !== kid.id) throw "invalid"
+          g.species = pet.getString("species")
+          g.state = JSON.parse(pet.getString("state"))
+          event = core.act(g, body.action, body.item, now, body.day)
+        }
+        pet.set("state", g.state)
+        tx.save(pet)
+        kid.set("stars", g.stars)
+        kid.set("wardrobe", g.wardrobe)
+        tx.save(kid)
+        out = {
+          pet: { id: pet.id, kid_id: kid.id, species: g.species, coat: pet.getString("coat"), name: pet.getString("name"), state: g.state },
+          stars: g.stars, wardrobe: g.wardrobe, event,
+        }
+      } catch (err) {
+        if (typeof err === "string") code = err
+        throw err
+      }
+    })
+  } catch (err) {
+    if (!code) {
+      code = "invalid"
+      if (typeof err !== "string") e.app.logger().warn("hp pet failed", "error", String(err))
+    }
+  }
+  return code ? e.json(400, { status: 400, message: code, data: {} }) : e.json(200, out)
+}, $apis.requireAuth("parents"))
